@@ -383,7 +383,7 @@ footer .flogo{font-size:2rem}
 </div>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="modal-card"><div class="modal-head"><h2 id="modalTitle"></h2><button class="btn light sm" onclick="closeModal()" aria-label="إغلاق">✕</button></div><div id="modalBody"></div></div></div><div class="toast" id="toast" role="status"></div>
 
-<script src="js/config.js?v=21"></script><script src="js/locations.js?v=21"></script>
+<script src="js/config.js?v=22"></script><script src="js/locations.js?v=22"></script>
 <script>
 "use strict";
 (function(){var el=document.getElementById("apiStatus");var url=(window.SEC_CONTRACT_CONFIG||{}).API_URL;if(!el||!url)return;fetch(url).then(function(r){return r.json()}).then(function(d){el.textContent=d&&d.ok?"الخادم متصل ✓":"الخادم غير متاح";}).catch(function(){el.textContent="تعذر فحص الخادم";});})();
@@ -536,6 +536,65 @@ function parseGPS(v){
  if(dms){var la=(+dms[1])+(+dms[2])/60+(+dms[3])/3600,lo=(+dms[5])+(+dms[6])/60+(+dms[7])/3600;if(dms[4].toUpperCase()==="S")la=-la;if(dms[8].toUpperCase()==="W")lo=-lo;return{lat:la,lng:lo}}
  return null;
 }
+
+function normPlace(v){return String(v||"").replace(/^حي\s+/,"").replace(/^منطقة\s+/,"").replace(/^ال/,"").replace(/[ً-ٰٟ]/g,"").replace(/ة/g,"ه").replace(/ى/g,"ي").trim()}
+function selectedDistrict(){var c=$("fDistrictCustom");return (c&&c.value.trim())||($("fDistrict")?$("fDistrict").value:"")}
+function composeAddress(region,city,district){
+ district=String(district||"").replace(/^حي\s+/,"").trim();
+ var parts=[];if(district)parts.push("حي "+district);if(city)parts.push(city);
+ if(region&&normPlace(region)!==normPlace(city))parts.push(region.indexOf("منطقة")===0?region:"منطقة "+region);
+ return parts.join("، ");
+}
+function suggestTitle(){
+ var t=TYPES[$("fType").value],d=String(selectedDistrict()||"").replace(/^حي\s+/,""),city=$("fCity").value;
+ if(!t)return "";
+ return t.name+(d?" — حي "+d:(city?" — "+city:""));
+}
+function refreshAutoFields(forceAddress){
+ var title=$("fTitle"),addr=$("fAddress");if(!title||!addr)return;
+ if(title.dataset.manual!=="1")title.value=suggestTitle();
+ if(forceAddress||addr.dataset.manual!=="1"){
+  if(addr.dataset.source!=="gps"||forceAddress){
+   addr.value=composeAddress($("fRegion").value,$("fCity").value,selectedDistrict());
+   addr.dataset.source="selection";
+  }
+ }
+ var h=$("addressHint");if(h)h.textContent=addr.value?("العنوان الحالي: "+addr.value+" — تقدر تعدّله يدويًا، أو اضغط «تعبئة من الموقع»."):"اختر المنطقة والمدينة والحي أو حدّد GPS وسيُعبأ العنوان تلقائيًا.";
+}
+function matchReversePlace(a){
+ if(!a)return;
+ var state=a.state||a.region||"",city=a.city||a.town||a.village||a.municipality||a.county||"",district=a.neighbourhood||a.suburb||a.quarter||a.city_district||"";
+ var regions=locationData(),foundR=null,foundC=null,foundD=null;
+ regions.forEach(function(r){if(normPlace(r.name)===normPlace(state))foundR=r});
+ if(!foundR&&district){regions.forEach(function(r){(r.cities||[]).forEach(function(c){(c.districts||[]).forEach(function(d){var dn=typeof d==="string"?d:d.name;if(normPlace(dn)===normPlace(district)&&(!city||normPlace(c.name)===normPlace(city))){foundR=r;foundC=c;foundD=dn}})})})}
+ if(foundR&&!foundC){(foundR.cities||[]).forEach(function(c){if(normPlace(c.name)===normPlace(city))foundC=c})}
+ if(foundC&&!foundD){(foundC.districts||[]).forEach(function(d){var dn=typeof d==="string"?d:d.name;if(normPlace(dn)===normPlace(district))foundD=dn})}
+ if(foundR){fillLocationSelects("f",foundR.name,foundC?foundC.name:"",foundD||"",false);if(district&&!foundD)$("fDistrictCustom").value=String(district).replace(/^حي\s+/,"")}
+}
+function reverseGeocode(lat,lng,force){
+ var addr=$("fAddress");if(!addr)return;
+ if(addr.dataset.manual==="1"&&!force)return;
+ $("locHint").textContent="جارٍ قراءة العنوان من الموقع…";
+ fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+encodeURIComponent(lat)+"&lon="+encodeURIComponent(lng)+"&zoom=18&addressdetails=1&accept-language=ar",{headers:{"Accept":"application/json"}})
+ .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})
+ .then(function(j){
+  var a=j.address||{};matchReversePlace(a);
+  var road=[a.road,a.house_number].filter(Boolean).join(" ");
+  var district=a.neighbourhood||a.suburb||a.quarter||a.city_district||selectedDistrict();
+  var city=a.city||a.town||a.village||a.municipality||a.county||$("fCity").value;
+  var region=a.state||a.region||$("fRegion").value;
+  var parts=[];if(road)parts.push(road);
+  var base=composeAddress(region,city,district);if(base)parts.push(base);
+  if(parts.length){addr.value=parts.join("، ");addr.dataset.source="gps";addr.dataset.manual="0"}
+  else refreshAutoFields(true);
+  refreshAutoFields(false);
+  $("locHint").textContent="تمت قراءة العنوان من الموقع ✓ تقدر تعدّله يدويًا.";
+ }).catch(function(){
+  addr.dataset.source="selection";refreshAutoFields(true);
+  $("locHint").textContent="تم تحديد الإحداثيات ✓ وتعذّرت قراءة اسم الشارع، فعُبّئ العنوان من المنطقة والمدينة والحي.";
+ });
+}
+function fillAddressFromLocation(){var a=$("fAddress");a.dataset.manual="0";a.dataset.source="";var g=parseGPS($("fGPS").value)||{lat:parseFloat($("fLat").value),lng:parseFloat($("fLng").value)};if(!isNaN(g.lat)&&!isNaN(g.lng))reverseGeocode(g.lat,g.lng,true);else refreshAutoFields(true)}
 function mapsURL(o){return o&&o.lat!=null&&o.lng!=null?"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(o.lat+","+o.lng):""}
 function locationLabel(o){var d=o.district?("حي "+String(o.district).replace(/^حي\s+/,"")):"";return [o.region,o.city,d].filter(Boolean).join(" — ")||"—"}
 function ensureOrderDefaults(){
@@ -581,25 +640,35 @@ function openOrderForm(existing){
  openModal(existing?"تعديل أمر العمل "+o.id:"أمر عمل جديد",
  '<form id="orderForm" class="form-grid" novalidate>'+
  '<label>رقم العمل (9 خانات بالضبط)<input id="fOrderNo" inputmode="numeric" autocomplete="off" maxlength="9" pattern="[0-9٠-٩]{9}" required value="'+esc(o.id)+'" placeholder="مثال: 100000153"><span class="hintline" id="orderNoHint">أرقام فقط، ويُحفظ الصفر في البداية إن وجد.</span></label>'+
- '<label class="wide">عنوان العمل<input id="fTitle" required maxlength="180" value="'+esc(o.title)+'"></label>'+
+ '<label class="wide">اسم / وصف العمل<input id="fTitle" required maxlength="180" placeholder="يُقترح تلقائيًا من نوع المهمة والحي" value="'+esc(o.title)+'"><span class="hintline">ده اسم الشغلانة، مش العنوان. هيتعبّى تلقائيًا وتقدر تعدّله.</span></label>'+
  '<label>نوع المهمة<select id="fType">'+typeOpts+'</select></label>'+
  selectField("الحالة","fStatus",STATUSES,o.status)+
  field("نسبة الإنجاز %","fProgress",o.progress,"number",'min="0" max="100" step="1"')+
  '<label>المنطقة<select id="fRegion" required></select></label><label>المدينة<select id="fCity" required></select></label><label>الحي<select id="fDistrict" required></select></label>'+
  '<label class="wide">حي/موقع آخر غير موجود<input id="fDistrictCustom" maxlength="80" placeholder="اكتبه هنا وسيُضاف للقائمة"><span class="hintline">اختياري؛ عند كتابته يُعتمد بدل اختيار الحي.</span></label>'+
- field("العنوان التفصيلي","fAddress",o.address,"text",'maxlength="220"')+
+ '<label class="wide">العنوان التفصيلي للعمل<input id="fAddress" maxlength="220" placeholder="يُعبأ تلقائيًا من المنطقة والمدينة والحي أو GPS" value="'+esc(o.address)+'"><span class="hintline" id="addressHint"></span></label>'+
  '<label class="full">إحداثيات GPS أو رابط Google Maps<input id="fGPS" dir="ltr" placeholder="24.7136, 46.6753 أو الصق رابط الخريطة" value="'+esc(o.lat!=null&&o.lat!==""?o.lat+", "+o.lng:"")+'"><span class="hintline">يدعم الإحداثيات العشرية وروابط Google Maps الكاملة وDMS. الرابط المختصر maps.app.goo.gl افتحه أولًا ثم الصق الرابط الكامل أو الإحداثيات.</span></label>'+
  field("خط العرض Latitude","fLat",o.lat,"number",'step="any" min="-90" max="90" dir="ltr"')+
  field("خط الطول Longitude","fLng",o.lng,"number",'step="any" min="-180" max="180" dir="ltr"')+
- '<div class="loc-actions"><button type="button" class="btn teal" onclick="useMyLocation()">📍 تحديد موقعي الآن</button><button type="button" class="btn light" onclick="previewMap()">فتح الخريطة</button></div>'+
+ '<div class="loc-actions"><button type="button" class="btn teal" onclick="useMyLocation()">📍 تحديد موقعي الآن</button><button type="button" class="btn light" onclick="previewMap()">فتح الخريطة</button><button type="button" class="btn light" onclick="fillAddressFromLocation()">تعبئة العنوان من الموقع</button></div>'+
  '<div class="hintline" id="locHint">الموقع الحالي للجهاز يحتاج سماح المتصفح، ويعمل على HTTPS.</div>'+
  field("تاريخ الإصدار","fIssued",o.issuedDate,"date")+field("الموعد المستهدف","fDue",o.due,"date")+
  field("المهندس المشرف","fEngineer",o.engineer)+field("فرقة التنفيذ","fCrew",o.crew)+
  '<label class="full">ملاحظات<textarea id="fNotes" rows="3" maxlength="600">'+esc(o.notes||"")+'</textarea></label>'+
  '<div class="full loc-actions"><button class="btn" type="submit">حفظ أمر العمل</button><button class="btn light" type="button" onclick="closeModal()">إلغاء</button>'+(existing?'<button class="btn danger" type="button" onclick="deleteOrder(\''+o.id+'\')">حذف</button>':'')+'</div></form>');
  fillLocationSelects("f",o.region,o.city,o.district,false);bindLocationSelects("f",false);
+ $("fTitle").dataset.manual=existing&&o.title?"1":"0";
+ $("fAddress").dataset.manual=existing&&o.address&&o.address!==composeAddress(o.region,o.city,o.district)?"1":"0";
+ $("fAddress").dataset.source=existing&&o.lat!=null&&o.address?"gps":"selection";
+ $("fTitle").addEventListener("input",function(){this.dataset.manual=this.value.trim()?"1":"0";if(!this.value.trim())refreshAutoFields(false)});
+ $("fAddress").addEventListener("input",function(){this.dataset.manual=this.value.trim()?"1":"0"});
+ $("fType").addEventListener("change",function(){refreshAutoFields(false)});
+ ["fRegion","fCity","fDistrict"].forEach(function(id){$(id).addEventListener("change",function(){refreshAutoFields(false)})});
+ $("fDistrictCustom").addEventListener("input",function(){refreshAutoFields(false)});
+ refreshAutoFields(false);
  var no=$("fOrderNo");no.addEventListener("input",function(){no.value=cleanOrderNo(no.value);$("orderNoHint").textContent=no.value.length+"/9 خانات"+(no.value.length===9?" ✓":"")});
- $("fGPS").addEventListener("change",function(){var g=parseGPS(this.value);if(g){$("fLat").value=g.lat.toFixed(6);$("fLng").value=g.lng.toFixed(6);$("locHint").textContent="تم قراءة الإحداثيات ✓"}else if(this.value)$("locHint").textContent="تعذر قراءة الإحداثيات؛ الصق lat,lng أو رابط Google Maps كاملًا."});
+ $("fGPS").addEventListener("change",function(){var g=parseGPS(this.value);if(g){$("fLat").value=g.lat.toFixed(6);$("fLng").value=g.lng.toFixed(6);$("locHint").textContent="تم قراءة الإحداثيات ✓";reverseGeocode(g.lat,g.lng,false)}else if(this.value)$("locHint").textContent="تعذر قراءة الإحداثيات؛ الصق lat,lng أو رابط Google Maps كاملًا."});
+ ["fLat","fLng"].forEach(function(id){$(id).addEventListener("change",function(){var la=parseFloat($("fLat").value),lo=parseFloat($("fLng").value);if(!isNaN(la)&&!isNaN(lo)){$("fGPS").value=la.toFixed(6)+", "+lo.toFixed(6);reverseGeocode(la,lo,false)}})});
  $("orderForm").addEventListener("submit",function(e){e.preventDefault();saveOrderForm(existing?existing.id:null)});
 }
 function useMyLocation(){
@@ -609,7 +678,7 @@ function useMyLocation(){
   $("fLat").value=pos.coords.latitude.toFixed(6);$("fLng").value=pos.coords.longitude.toFixed(6);
   $("fGPS").value=pos.coords.latitude.toFixed(6)+", "+pos.coords.longitude.toFixed(6);
   $("fGPS").dataset.accuracy=Math.round(pos.coords.accuracy||0);
-  $("locHint").textContent="تم تحديد الموقع ✓ الدقة التقريبية ±"+Math.round(pos.coords.accuracy||0)+" متر";
+  $("locHint").textContent="تم تحديد الموقع ✓ الدقة التقريبية ±"+Math.round(pos.coords.accuracy||0)+" متر";reverseGeocode(pos.coords.latitude,pos.coords.longitude,false);
  },function(err){$("locHint").textContent="تعذر تحديد الموقع: "+err.message+" — اسمح بالموقع أو أدخل GPS يدويًا."},{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
 }
 function previewMap(){
@@ -632,7 +701,7 @@ function saveOrderForm(oldId){
  if(!old||old.type!==type&&confirm("تغيير نوع المهمة سيعيد بناء بنود المقايسة من الكتالوج. متابعة؟")){
   o.items=(CATALOG[type]||[]).map(function(c,i){return{code:c[0],name:c[1],unit:c[2],price:c[3],issued:baseQty(type,i),actual:0}});
  }
- Object.assign(o,{id:id,title:$("fTitle").value.trim(),type:type,region:region,city:city,district:district,address:$("fAddress").value.trim(),lat:lat,lng:lng,accuracy:+($("fGPS").dataset.accuracy||o.accuracy||0)||null,locationSource:lat==null?"":($("fGPS").dataset.accuracy?"device":"manual"),locationUpdatedAt:lat==null?"":new Date().toISOString(),status:$("fStatus").value,issuedDate:$("fIssued").value,due:$("fDue").value,engineer:$("fEngineer").value.trim(),crew:$("fCrew").value.trim(),progress:Math.max(0,Math.min(100,+$("fProgress").value||0)),notes:$("fNotes").value.trim()});
+ Object.assign(o,{id:id,title:$("fTitle").value.trim()||suggestTitle(),type:type,region:region,city:city,district:district,address:$("fAddress").value.trim()||composeAddress(region,city,district),addressSource:$("fAddress").dataset.manual==="1"?"manual":($("fAddress").dataset.source||"selection"),lat:lat,lng:lng,accuracy:+($("fGPS").dataset.accuracy||o.accuracy||0)||null,locationSource:lat==null?"":($("fGPS").dataset.accuracy?"device":"manual"),locationUpdatedAt:lat==null?"":new Date().toISOString(),status:$("fStatus").value,issuedDate:$("fIssued").value,due:$("fDue").value,engineer:$("fEngineer").value.trim(),crew:$("fCrew").value.trim(),progress:Math.max(0,Math.min(100,+$("fProgress").value||0)),notes:$("fNotes").value.trim()});
  o.loc=lat==null?"":lat.toFixed(6)+", "+lng.toFixed(6);
  if(old&&oldId!==id){MATERIALS.forEach(function(m){if(m.orderId===oldId)m.orderId=id});claims.forEach(function(c){if(c.wo===oldId)c.wo=id})}
  if(!old)orders.unshift(o);
@@ -727,7 +796,7 @@ function openChangePassword(){
  openModal("تغيير كلمة المرور",'<form id="passForm" class="form-grid">'+field("الحالية","pCurrent","","password","required")+field("الجديدة (6 رموز على الأقل)","pNew","","password",'required minlength="6"')+'<div class="full"><button class="btn">تغيير</button></div></form>');
  $("passForm").onsubmit=function(e){e.preventDefault();apiPost({action:"changePassword",token:serverSession.token,currentPassword:$("pCurrent").value,newPassword:$("pNew").value}).then(function(d){if(!d.ok)throw new Error(d.error);closeModal();toast("تم تغيير كلمة المرور ✓")}).catch(function(err){alert(err.message)})};
 }
-window.__fatenContractorTest={parseGPS:parseGPS,cleanOrderNo:cleanOrderNo,validOrderNo:validOrderNo,locationData:locationData};
+window.__fatenContractorTest={parseGPS:parseGPS,cleanOrderNo:cleanOrderNo,validOrderNo:validOrderNo,locationData:locationData,composeAddress:composeAddress,normPlace:normPlace};
 
 
 /* ============ أدوات ============ */
@@ -846,7 +915,7 @@ function renderDetail(){
   '<div class="meta">'+
    meta("المهندس المشرف",o.engineer)+meta("فرقة التنفيذ",o.crew)+
    meta("تاريخ الإصدار",o.issuedDate)+meta("الموعد المستهدف",o.due)+
-   meta("المنطقة / المدينة / الحي",locationLabel(o))+meta("العنوان",o.address||"—")+meta("GPS",o.loc||"غير محدد")+meta("نسبة الإنجاز",o.progress+"%")+
+   meta("المنطقة / المدينة / الحي",locationLabel(o))+meta("العنوان التفصيلي",o.address||"—")+meta("GPS",o.loc||"غير محدد")+meta("نسبة الإنجاز",o.progress+"%")+
    meta("عدد البنود",o.items.length+" بند")+meta("حالة الاعتماد",o.status==="بانتظار الاعتماد"?"بانتظار مراجعة المهندس":"—")+
   "</div>"+
   (can("edit")?"":'<div class="notice">🔒 دورك الحالي ('+role().name+") لا يملك تعديل المقايسة — بدّل الدور من أعلى الصفحة للتجربة.</div>")+
@@ -996,7 +1065,7 @@ function renderRegionReport(){
 }
 function exportCSV(){
  if(!can("reports")){toast("🔒 التصدير غير متاح لدورك الحالي");return}
- var head="رقم العمل,النوع,العنوان,المنطقة,المدينة,الحي,العنوان التفصيلي,Latitude,Longitude,رابط الخريطة,الحالة,الإنجاز %,قيمة المصروف,قيمة الفعلي,الفرق\n";
+ var head="رقم العمل,النوع,اسم/وصف العمل,المنطقة,المدينة,الحي,العنوان التفصيلي,Latitude,Longitude,رابط الخريطة,الحالة,الإنجاز %,قيمة المصروف,قيمة الفعلي,الفرق\n";
  var body=orders.map(function(o){var t=woTotals(o);
   function q(x){return '"'+String(x==null?"":x).replace(/"/g,'""')+'"'}return [o.id,TYPES[o.type].name,q(o.title),q(o.region),q(o.city),q(o.district),q(o.address),o.lat==null?"":o.lat,o.lng==null?"":o.lng,q(mapsURL(o)),o.status,o.progress,Math.round(t.issued),Math.round(t.actual),Math.round(t.variance)].join(",");
  }).join("\n");
