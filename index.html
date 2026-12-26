@@ -383,7 +383,7 @@ footer .flogo{font-size:2rem}
 </div>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="modal-card"><div class="modal-head"><h2 id="modalTitle"></h2><button class="btn light sm" onclick="closeModal()" aria-label="إغلاق">✕</button></div><div id="modalBody"></div></div></div><div class="toast" id="toast" role="status"></div>
 
-<script src="js/config.js?v=2"></script><script src="js/locations.js?v=2"></script>
+<script src="js/config.js?v=21"></script><script src="js/locations.js?v=21"></script>
 <script>
 "use strict";
 (function(){var el=document.getElementById("apiStatus");var url=(window.SEC_CONTRACT_CONFIG||{}).API_URL;if(!el||!url)return;fetch(url).then(function(r){return r.json()}).then(function(d){el.textContent=d&&d.ok?"الخادم متصل ✓":"الخادم غير متاح";}).catch(function(){el.textContent="تعذر فحص الخادم";});})();
@@ -501,8 +501,8 @@ var customLocations=[];
 var serverSession=null,serverVersion=0,syncTimer=null,applyingServer=false;
 try{serverSession=JSON.parse(sessionStorage.getItem("fatenContractorSession")||"null")}catch(e){}
 function normalizeDigits(v){return String(v||"").replace(/[٠-٩]/g,function(d){return "٠١٢٣٤٥٦٧٨٩".indexOf(d)}).replace(/[۰-۹]/g,function(d){return "۰۱۲۳۴۵۶۷۸۹".indexOf(d)})}
-function cleanOrderNo(v){return normalizeDigits(v).replace(/\D/g,"").slice(0,9)}
-function validOrderNo(v){return /^\d{9}$/.test(cleanOrderNo(v))&&String(v).replace(/[\s-]/g,"")===cleanOrderNo(v)}
+function cleanOrderNo(v){return normalizeDigits(v).replace(/\D/g,"")}
+function validOrderNo(v){var raw=normalizeDigits(v).replace(/[\s-]/g,"");return /^\d{9}$/.test(raw)}
 function locationData(){return window.SAUDI_LOCATIONS||[]}
 function findRegion(name){return locationData().find(function(r){return r.name===name})}
 function findCity(region,city){var r=findRegion(region);return r?(r.cities||[]).find(function(c){return c.name===city}):null}
@@ -580,7 +580,7 @@ function openOrderForm(existing){
  var typeOpts=Object.keys(TYPES).map(function(k){return '<option value="'+k+'" '+(k===o.type?"selected":"")+'>'+TYPES[k].icon+" "+TYPES[k].name+'</option>'}).join("");
  openModal(existing?"تعديل أمر العمل "+o.id:"أمر عمل جديد",
  '<form id="orderForm" class="form-grid" novalidate>'+
- '<label>رقم العمل (9 خانات بالضبط)<input id="fOrderNo" inputmode="numeric" autocomplete="off" maxlength="11" pattern="[0-9]{9}" required value="'+esc(o.id)+'" placeholder="مثال: 100000153"><span class="hintline" id="orderNoHint">أرقام فقط، ويُحفظ الصفر في البداية إن وجد.</span></label>'+
+ '<label>رقم العمل (9 خانات بالضبط)<input id="fOrderNo" inputmode="numeric" autocomplete="off" maxlength="9" pattern="[0-9٠-٩]{9}" required value="'+esc(o.id)+'" placeholder="مثال: 100000153"><span class="hintline" id="orderNoHint">أرقام فقط، ويُحفظ الصفر في البداية إن وجد.</span></label>'+
  '<label class="wide">عنوان العمل<input id="fTitle" required maxlength="180" value="'+esc(o.title)+'"></label>'+
  '<label>نوع المهمة<select id="fType">'+typeOpts+'</select></label>'+
  selectField("الحالة","fStatus",STATUSES,o.status)+
@@ -588,7 +588,7 @@ function openOrderForm(existing){
  '<label>المنطقة<select id="fRegion" required></select></label><label>المدينة<select id="fCity" required></select></label><label>الحي<select id="fDistrict" required></select></label>'+
  '<label class="wide">حي/موقع آخر غير موجود<input id="fDistrictCustom" maxlength="80" placeholder="اكتبه هنا وسيُضاف للقائمة"><span class="hintline">اختياري؛ عند كتابته يُعتمد بدل اختيار الحي.</span></label>'+
  field("العنوان التفصيلي","fAddress",o.address,"text",'maxlength="220"')+
- '<label class="full">إحداثيات GPS أو رابط Google Maps<input id="fGPS" dir="ltr" placeholder="24.7136, 46.6753 أو الصق رابط الخريطة" value="'+esc(o.lat!=null&&o.lat!==""?o.lat+", "+o.lng:"")+'"><span class="hintline">يدعم الإحداثيات العشرية وروابط Google Maps وDMS.</span></label>'+
+ '<label class="full">إحداثيات GPS أو رابط Google Maps<input id="fGPS" dir="ltr" placeholder="24.7136, 46.6753 أو الصق رابط الخريطة" value="'+esc(o.lat!=null&&o.lat!==""?o.lat+", "+o.lng:"")+'"><span class="hintline">يدعم الإحداثيات العشرية وروابط Google Maps الكاملة وDMS. الرابط المختصر maps.app.goo.gl افتحه أولًا ثم الصق الرابط الكامل أو الإحداثيات.</span></label>'+
  field("خط العرض Latitude","fLat",o.lat,"number",'step="any" min="-90" max="90" dir="ltr"')+
  field("خط الطول Longitude","fLng",o.lng,"number",'step="any" min="-180" max="180" dir="ltr"')+
  '<div class="loc-actions"><button type="button" class="btn teal" onclick="useMyLocation()">📍 تحديد موقعي الآن</button><button type="button" class="btn light" onclick="previewMap()">فتح الخريطة</button></div>'+
@@ -625,7 +625,7 @@ function saveOrderForm(oldId){
  if(!region||!city||!district){alert("اختر المنطقة والمدينة والحي، أو اكتب حيًا آخر.");return}
  var lat=$("fLat").value===""?null:parseFloat($("fLat").value),lng=$("fLng").value===""?null:parseFloat($("fLng").value);
  if((lat==null)!==(lng==null)||(lat!=null&&(lat<-90||lat>90||lng<-180||lng>180))){alert("إحداثيات GPS غير صحيحة.");return}
- if($("fDistrictCustom").value.trim()){customLocations.push({region:region,city:city,district:district});mergeCustomLocations()}
+ district=String(district).replace(/^حي\s+/,"");if($("fDistrictCustom").value.trim()&&!customLocations.some(function(x){return x.region===region&&x.city===city&&x.district===district})){customLocations.push({region:region,city:city,district:district});mergeCustomLocations()}
  var old=oldId?orders.find(function(o){return o.id===oldId}):null;
  var o=old||{items:[]};
  var type=$("fType").value;
@@ -644,9 +644,10 @@ function deleteOrder(id){
  currentWO=orders[0]||null;currentClaim=claims[0]||null;closeModal();persist();renderAll();go("orders");toast("حُذف أمر العمل");
 }
 function openCustomLocation(){
+ if(!can("edit")){toast("🔒 إضافة مدينة / حي غير متاحة لدورك");return}
  openModal("إضافة مدينة / حي",'<form id="locForm" class="form-grid"><label>المنطقة<select id="cRegion"></select></label>'+field("المدينة","cCity","","text","required maxlength=80")+field("الحي","cDistrict","","text","required maxlength=80")+'<div class="full loc-actions"><button class="btn">حفظ في القائمة</button></div><p class="hintline full">تُحفظ محليًا وتُزامن مع الخادم عند تسجيل الدخول.</p></form>');
  $("cRegion").innerHTML=optionsHTML(locationData(),"الرياض","اختر المنطقة");
- $("locForm").onsubmit=function(e){e.preventDefault();customLocations.push({region:$("cRegion").value,city:$("cCity").value.trim(),district:$("cDistrict").value.trim()});mergeCustomLocations();persist();renderAll();closeModal();toast("أُضيف الموقع للقائمة ✓")};
+ $("locForm").onsubmit=function(e){e.preventDefault();var loc={region:$("cRegion").value,city:$("cCity").value.trim(),district:$("cDistrict").value.trim().replace(/^حي\s+/,"")};if(!loc.region||!loc.city||!loc.district){alert("اختر المنطقة واكتب المدينة والحي.");return}if(!customLocations.some(function(x){return x.region===loc.region&&x.city===loc.city&&x.district===loc.district}))customLocations.push(loc);mergeCustomLocations();persist();renderAll();closeModal();toast("أُضيف الموقع للقائمة ✓")};
 }
 function openMaterialForm(m){
  if(!can("materials")){toast("🔒 المواد صلاحية أمين المستودع أو مدير النظام");return}
