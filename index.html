@@ -97,9 +97,21 @@ a{color:var(--teal)}
 .p-new{background:#e3ecff;color:#2456c9}.p-run{background:#fff1cf;color:#8a5c00}.p-wait{background:#f3e4ff;color:#6b3fc9}
 .p-done{background:#dcf5e6;color:#0f6b3c}.p-claim{background:#ffe3e0;color:#b02a20}.p-gray{background:var(--chip);color:var(--muted)}
 @media (prefers-color-scheme:dark){.p-new{background:#1d335f;color:#a9c6ff}.p-run{background:#4a3808;color:#ffd97a}.p-wait{background:#38245e;color:#cdb2ff}.p-done{background:#123d27;color:#8fe3b4}.p-claim{background:#4e1d18;color:#ffb3ab}}
-.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-.filters input,.filters select{background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:9px 12px;min-height:42px}
-.filters input{flex:1;min-width:180px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+.filters>input,.combo input{background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:9px 12px;min-height:42px;color:var(--ink)}
+.filters>input{flex:1 1 260px;min-width:220px}
+.combo{position:relative;flex:1 1 150px;min-width:145px;max-width:230px}
+.combo input{width:100%;padding-left:34px}
+.combo-toggle{position:absolute;left:5px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--muted);width:30px;height:32px;border-radius:8px;cursor:pointer;font-size:1rem}
+.combo-list{position:absolute;z-index:60;top:calc(100% + 5px);right:0;left:0;max-height:290px;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);padding:5px}
+.combo-list[hidden]{display:none}
+.combo-option{display:flex;justify-content:space-between;gap:10px;align-items:center;width:100%;border:0;background:transparent;color:var(--ink);text-align:right;padding:9px 10px;border-radius:9px;cursor:pointer;font:inherit}
+.combo-option:hover,.combo-option.active{background:var(--surface2)}
+.combo-option.selected{font-weight:800;color:var(--teal)}
+.combo-option small{color:var(--muted);white-space:nowrap}
+.combo-empty{padding:12px;color:var(--muted);text-align:center}
+.filter-count{font-weight:800;color:var(--teal);background:var(--chip);border-radius:999px;padding:8px 13px;white-space:nowrap}
+@media(max-width:640px){.combo{flex-basis:calc(50% - 4px);max-width:none}.filters>input{flex-basis:100%}}
 .wo-link{background:none;border:0;color:var(--teal);font-weight:800;padding:4px 0;min-height:36px;text-align:right}
 .progress{height:9px;background:var(--chip);border-radius:999px;overflow:hidden;min-width:80px}
 .progress i{display:block;height:100%;background:var(--teal)}
@@ -250,10 +262,15 @@ footer .flogo{font-size:2rem}
  <!-- ===== WORK ORDERS ===== -->
  <section class="panel" id="panel-orders">
   <div class="sec-head"><h2>📋 أوامر العمل الصادرة</h2><p>كل أمر عمل وارد من شركة الكهرباء: نوع المهمة، المنطقة والمدينة والحي والموقع GPS، الحالة، نسبة الإنجاز، وقيمة المقايسة الفعلية مقابل المصروفة.</p></div>
-  <div class="filters">
-   <input id="woSearch" type="search" placeholder="ابحث برقم العمل 9 خانات أو العنوان أو المنطقة أو المدينة أو الحي…" maxlength="80" aria-label="بحث أوامر العمل">
-   <select id="woType" aria-label="تصفية بنوع المهمة"><option value="">كل الأنواع</option></select>
-   <select id="woStatus" aria-label="تصفية بالحالة"><option value="">كل الحالات</option></select><select id="woRegion" aria-label="تصفية بالمنطقة"></select><select id="woCity" aria-label="تصفية بالمدينة"></select><select id="woDistrict" aria-label="تصفية بالحي"></select>
+  <div class="filters" id="woFilters">
+   <input id="woSearch" type="search" placeholder="🔎 ابحث برقم العمل أو الاسم أو العنوان أو GPS أو المنطقة أو المدينة أو الحي…" maxlength="120" aria-label="بحث نصي في أوامر العمل">
+   <div class="combo" data-filter="type"><input id="woTypeSearch" type="search" placeholder="كل الأنواع — ابحث…" autocomplete="off" aria-label="بحث وتصفية بنوع المهمة"><button type="button" class="combo-toggle" aria-label="فتح قائمة الأنواع">⌄</button><div class="combo-list" hidden></div></div>
+   <div class="combo" data-filter="status"><input id="woStatusSearch" type="search" placeholder="كل الحالات — ابحث…" autocomplete="off" aria-label="بحث وتصفية بالحالة"><button type="button" class="combo-toggle" aria-label="فتح قائمة الحالات">⌄</button><div class="combo-list" hidden></div></div>
+   <div class="combo" data-filter="region"><input id="woRegionSearch" type="search" placeholder="كل المناطق — ابحث…" autocomplete="off" aria-label="بحث وتصفية بالمنطقة"><button type="button" class="combo-toggle" aria-label="فتح قائمة المناطق">⌄</button><div class="combo-list" hidden></div></div>
+   <div class="combo" data-filter="city"><input id="woCitySearch" type="search" placeholder="كل المدن — ابحث…" autocomplete="off" aria-label="بحث وتصفية بالمدينة"><button type="button" class="combo-toggle" aria-label="فتح قائمة المدن">⌄</button><div class="combo-list" hidden></div></div>
+   <div class="combo" data-filter="district"><input id="woDistrictSearch" type="search" placeholder="كل الأحياء — ابحث…" autocomplete="off" aria-label="بحث وتصفية بالحي"><button type="button" class="combo-toggle" aria-label="فتح قائمة الأحياء">⌄</button><div class="combo-list" hidden></div></div>
+   <span class="filter-count" id="woCount" aria-live="polite"></span>
+   <button class="btn light" id="clearWOFilters" type="button">مسح البحث والفلاتر</button>
    <button class="btn navy" id="addWO">＋ أمر عمل جديد</button><button class="btn light" onclick="openCustomLocation()">＋ مدينة / حي</button><button class="btn light" onclick="resetDemo()">إعادة البيانات التجريبية</button>
   </div>
   <div class="card"><div id="woTable"></div></div>
@@ -383,7 +400,7 @@ footer .flogo{font-size:2rem}
 </div>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="modal-card"><div class="modal-head"><h2 id="modalTitle"></h2><button class="btn light sm" onclick="closeModal()" aria-label="إغلاق">✕</button></div><div id="modalBody"></div></div></div><div class="toast" id="toast" role="status"></div>
 
-<script src="js/config.js?v=22"></script><script src="js/locations.js?v=22"></script>
+<script src="js/config.js?v=23"></script><script src="js/locations.js?v=23"></script>
 <script>
 "use strict";
 (function(){var el=document.getElementById("apiStatus");var url=(window.SEC_CONTRACT_CONFIG||{}).API_URL;if(!el||!url)return;fetch(url).then(function(r){return r.json()}).then(function(d){el.textContent=d&&d.ok?"الخادم متصل ✓":"الخادم غير متاح";}).catch(function(){el.textContent="تعذر فحص الخادم";});})();
@@ -623,7 +640,7 @@ function persist(sync){
   clearTimeout(syncTimer);syncTimer=setTimeout(syncToServer,900);
  }
 }
-function renderAll(){renderDash();renderOrders();renderDetail();renderCatalog();renderMaterials();renderClaims();renderReports();renderRoles();fillLocationSelects("wo",$("woRegion")?$("woRegion").value:"",$("woCity")?$("woCity").value:"",$("woDistrict")?$("woDistrict").value:"",true)}
+function renderAll(){renderDash();renderOrders();renderDetail();renderCatalog();renderMaterials();renderClaims();renderReports();renderRoles()}
 function resetDemo(){
  if(!confirm("إعادة البيانات التجريبية وحذف تعديلات هذا المتصفح؟"))return;
  localStorage.removeItem("fatenContractorStateV2");location.reload();
@@ -871,10 +888,143 @@ function woTableHTML(list){
  return '<table class="tbl"><thead><tr><th>رقم الأمر</th><th>العنوان</th><th>النوع</th><th>الحالة</th><th>الإنجاز</th><th>قيمة فعلية</th><th>الفرق عن المصروف</th></tr></thead><tbody>'+rows+"</tbody></table>";
 }
 /* ============ أوامر العمل ============ */
+/* ============ بحث وفلاتر أوامر العمل ============ */
+var woFilters={type:"",status:"",region:"",city:"",district:""};
+var WO_FILTER_LABELS={type:"كل الأنواع",status:"كل الحالات",region:"كل المناطق",city:"كل المدن",district:"كل الأحياء"};
+function normSearch(v){
+ return normalizeDigits(v).toLowerCase()
+  .replace(/[ً-ٰٟ]/g,"").replace(/إ|أ|آ/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/ؤ/g,"و").replace(/ئ/g,"ي")
+  .replace(/^حي\s+/,"").replace(/\s+/g," ").trim();
+}
+function orderCount(pred){return orders.filter(pred).length}
+function comboOptions(kind){
+ if(kind==="type")return Object.keys(TYPES).map(function(k){return{value:k,label:TYPES[k].icon+" "+TYPES[k].name,search:TYPES[k].name,count:orderCount(function(o){return o.type===k})}});
+ if(kind==="status")return STATUSES.map(function(st){return{value:st,label:st,search:st,count:orderCount(function(o){return o.status===st})}});
+ if(kind==="region")return locationData().map(function(r){return{value:r.name,label:r.name,search:r.name,count:orderCount(function(o){return o.region===r.name})}});
+ if(kind==="city"){
+  var regions=woFilters.region?locationData().filter(function(r){return r.name===woFilters.region}):locationData(),out=[];
+  regions.forEach(function(r){(r.cities||[]).forEach(function(c){out.push({value:c.name,label:c.name,hint:r.name,region:r.name,search:c.name+" "+r.name,count:orderCount(function(o){return o.city===c.name&&o.region===r.name})})})});
+  return out;
+ }
+ if(kind==="district"){
+  var regs=woFilters.region?locationData().filter(function(r){return r.name===woFilters.region}):locationData(),list=[];
+  regs.forEach(function(r){(r.cities||[]).forEach(function(c){
+   if(woFilters.city&&c.name!==woFilters.city)return;
+   (c.districts||[]).forEach(function(d){var name=typeof d==="string"?d:d.name;list.push({value:name,label:"حي "+name,hint:c.name+" — "+r.name,region:r.name,city:c.name,search:name+" "+c.name+" "+r.name,count:orderCount(function(o){return o.district===name&&o.city===c.name&&o.region===r.name})})});
+  })});
+  return list;
+ }
+ return [];
+}
+function comboEl(kind){return document.querySelector('.combo[data-filter="'+kind+'"]')}
+function setComboInput(kind,label){
+ var box=comboEl(kind);if(!box)return;
+ box.querySelector("input").value=label||"";
+}
+function refreshComboPlaceholders(){
+ Object.keys(woFilters).forEach(function(kind){
+  var box=comboEl(kind);if(!box)return;
+  var input=box.querySelector("input");
+  if(!woFilters[kind])input.value="";
+  input.placeholder=WO_FILTER_LABELS[kind]+" — ابحث…";
+ });
+}
+function closeCombos(except){
+ document.querySelectorAll(".combo-list").forEach(function(list){
+  if(list!==except)list.hidden=true;
+ });
+}
+function chooseCombo(kind,opt){
+ if(!opt||!opt.value){
+  woFilters[kind]="";
+  if(kind==="region"){woFilters.city="";woFilters.district=""}
+  if(kind==="city")woFilters.district="";
+ }else{
+  woFilters[kind]=opt.value;
+  if(kind==="region"){woFilters.city="";woFilters.district=""}
+  if(kind==="city"){if(opt.region)woFilters.region=opt.region;woFilters.district=""}
+  if(kind==="district"){if(opt.region)woFilters.region=opt.region;if(opt.city)woFilters.city=opt.city}
+  setComboInput(kind,opt.label);
+ }
+ if(kind==="region"||kind==="city"||kind==="district"){
+  if(woFilters.region&&kind!=="region")setComboInput("region",woFilters.region);
+  if(woFilters.city&&kind!=="city")setComboInput("city",woFilters.city);
+  if(!woFilters.city)setComboInput("city","");
+  if(!woFilters.district)setComboInput("district","");
+ }
+ refreshComboPlaceholders();
+ closeCombos();
+ renderOrders();
+}
+function renderComboList(kind,query){
+ var box=comboEl(kind);if(!box)return;
+ var list=box.querySelector(".combo-list"),q=normSearch(query||"");
+ var opts=comboOptions(kind).filter(function(o){return !q||normSearch(o.search||o.label).indexOf(q)>-1});
+ var total=opts.length,shown=opts.slice(0,90);
+ var html='<button type="button" class="combo-option'+(!woFilters[kind]?" selected":"")+'" data-clear="1"><span>'+WO_FILTER_LABELS[kind]+'</span><small>'+orders.length+' أمر</small></button>';
+ html+=shown.map(function(o,i){
+  return '<button type="button" class="combo-option'+(woFilters[kind]===o.value?" selected":"")+'" data-index="'+i+'"><span>'+esc(o.label)+(o.hint?' <small>'+esc(o.hint)+'</small>':"")+'</span><small>'+o.count+' أمر</small></button>';
+ }).join("");
+ if(!shown.length)html+='<div class="combo-empty">لا توجد نتائج مطابقة للبحث</div>';
+ if(total>shown.length)html+='<div class="combo-empty">يظهر أول '+shown.length+' من '+total+' — اكتب أكثر لتضييق البحث</div>';
+ list.innerHTML=html;list.hidden=false;
+ list.querySelectorAll(".combo-option").forEach(function(btn){
+  btn.addEventListener("mousedown",function(ev){
+   ev.preventDefault();
+   if(btn.dataset.clear)chooseCombo(kind,null);
+   else chooseCombo(kind,shown[+btn.dataset.index]);
+  });
+ });
+}
+function initWorkOrderCombos(){
+ document.querySelectorAll(".combo").forEach(function(box){
+  var kind=box.dataset.filter,input=box.querySelector("input"),toggle=box.querySelector(".combo-toggle"),list=box.querySelector(".combo-list");
+  input.addEventListener("focus",function(){renderComboList(kind,woFilters[kind]?"":input.value)});
+  input.addEventListener("click",function(){renderComboList(kind,woFilters[kind]?"":input.value)});
+  input.addEventListener("input",function(){
+   if(woFilters[kind]){woFilters[kind]="";if(kind==="region"){woFilters.city="";woFilters.district="";setComboInput("city","");setComboInput("district","")}if(kind==="city"){woFilters.district="";setComboInput("district","")}renderOrders()}
+   renderComboList(kind,input.value);
+  });
+  input.addEventListener("keydown",function(ev){
+   if(ev.key==="Escape"){list.hidden=true;input.blur()}
+   if(ev.key==="Enter"){
+    ev.preventDefault();
+    var q=normSearch(input.value),opts=comboOptions(kind);
+    var exact=opts.find(function(o){return normSearch(o.label)===q||normSearch(o.value)===q||normSearch(o.search)===q});
+    var first=exact||opts.find(function(o){return !q||normSearch(o.search||o.label).indexOf(q)>-1});
+    if(first)chooseCombo(kind,first);
+   }
+  });
+  toggle.addEventListener("click",function(ev){
+   ev.preventDefault();ev.stopPropagation();
+   if(list.hidden){input.focus();renderComboList(kind,"")}else list.hidden=true;
+  });
+ });
+ document.addEventListener("click",function(ev){if(!ev.target.closest(".combo"))closeCombos()});
+ $("clearWOFilters").addEventListener("click",clearWorkOrderFilters);
+ refreshComboPlaceholders();
+}
+function clearWorkOrderFilters(){
+ $("woSearch").value="";
+ Object.keys(woFilters).forEach(function(k){woFilters[k]=""});
+ refreshComboPlaceholders();closeCombos();renderOrders();
+}
+function orderSearchText(o){
+ var gps=[o.loc,o.lat,o.lng,(o.lat!=null&&o.lng!=null?o.lat+", "+o.lng:""),mapsURL(o)].filter(function(x){return x!=null&&x!==""}).join(" ");
+ return normSearch([o.id,o.title,o.address,o.region,o.city,o.district,"حي "+o.district,o.crew,o.engineer,TYPES[o.type]?TYPES[o.type].name:"",o.status,gps].join(" "));
+}
 function renderOrders(){
- var q=$("woSearch").value.trim(),ty=$("woType").value,st=$("woStatus").value,rg=$("woRegion").value,ct=$("woCity").value,ds=$("woDistrict").value;var qd=cleanOrderNo(q);
+ var q=normSearch($("woSearch").value),tokens=q?q.split(" ").filter(Boolean):[];
  var list=orders.filter(function(o){
-  return(!ty||o.type===ty)&&(!st||o.status===st)&&(!rg||o.region===rg)&&(!ct||o.city===ct)&&(!ds||o.district===ds)&&(!q||o.id.indexOf(qd)>-1||(o.title+o.region+o.city+o.district+o.address).indexOf(q)>-1);});
+  if(woFilters.type&&o.type!==woFilters.type)return false;
+  if(woFilters.status&&o.status!==woFilters.status)return false;
+  if(woFilters.region&&o.region!==woFilters.region)return false;
+  if(woFilters.city&&o.city!==woFilters.city)return false;
+  if(woFilters.district&&o.district!==woFilters.district)return false;
+  if(tokens.length){var hay=orderSearchText(o);for(var i=0;i<tokens.length;i++)if(hay.indexOf(tokens[i])<0)return false}
+  return true;
+ });
+ $("woCount").textContent="عرض "+list.length+" من "+orders.length+" أمر عمل";
  $("woTable").innerHTML=woTableHTML(list);
 }
 function openWO(id){
@@ -1101,13 +1251,8 @@ function copyQuestions(){
  }else toast("انسخ القائمة يدويًا من الصفحة");
 }
 /* ============ تهيئة ============ */
-$("woType").innerHTML='<option value="">كل الأنواع</option>'+Object.keys(TYPES).map(function(k){
- return '<option value="'+k+'">'+TYPES[k].icon+" "+TYPES[k].name+"</option>"}).join("");
-$("woStatus").innerHTML='<option value="">كل الحالات</option>'+STATUSES.map(function(s){
- return "<option>"+s+"</option>"}).join("");
-fillLocationSelects("wo","","","",true);bindLocationSelects("wo",true);
-["woSearch","woType","woStatus"].forEach(function(id){
- $(id).addEventListener("input",renderOrders);$(id).addEventListener("change",renderOrders);});
+initWorkOrderCombos();
+$("woSearch").addEventListener("input",renderOrders);
 $("addWO").addEventListener("click",function(){openOrderForm(null)});
 $("roleSel").addEventListener("change",function(){
  renderDetail();renderCatalog();renderMaterials();renderClaims();renderRoles();
