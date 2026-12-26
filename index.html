@@ -202,6 +202,10 @@ footer .flogo{font-size:2rem}
 
 .form-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.form-grid label{display:grid;gap:5px;font-weight:700}.form-grid input,.form-grid select,.form-grid textarea{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--surface);min-height:42px}.form-grid .wide{grid-column:span 2}.form-grid .full{grid-column:1/-1}.hintline{color:var(--muted);font-size:.86rem;font-weight:500}.modal{position:fixed;inset:0;background:rgba(4,20,32,.62);z-index:100;display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:18px}.modal.open{display:flex}.modal-card{background:var(--surface);color:var(--ink);width:min(980px,100%);border-radius:18px;padding:20px;box-shadow:var(--shadow);margin:auto}.modal-head{display:flex;justify-content:space-between;gap:12px;align-items:center}.loc-actions{display:flex;gap:8px;flex-wrap:wrap}.coord{direction:ltr;unicode-bidi:embed;font-variant-numeric:tabular-nums}.sync-ok{color:#bff0d2}.danger-text{color:var(--red)}
 @media(max-width:760px){.form-grid{grid-template-columns:1fr}.form-grid .wide{grid-column:auto}}
+.confirm-dialog{position:fixed;inset:0;background:rgba(4,20,32,.68);z-index:200;display:none;align-items:center;justify-content:center;padding:18px}
+.confirm-dialog.open{display:flex}.confirm-card{background:var(--surface);color:var(--ink);width:min(520px,100%);border-radius:18px;padding:24px;box-shadow:var(--shadow);text-align:center}
+.confirm-card h2{margin-top:0}.confirm-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:20px}
+#draftStatus{color:var(--teal);font-weight:700}
 </style>
 </head>
 <body>
@@ -399,8 +403,9 @@ footer .flogo{font-size:2rem}
  </footer>
 </div>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="modal-card"><div class="modal-head"><h2 id="modalTitle"></h2><button class="btn light sm" onclick="closeModal()" aria-label="إغلاق">✕</button></div><div id="modalBody"></div></div></div><div class="toast" id="toast" role="status"></div>
+<div class="confirm-dialog" id="confirmDialog" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage"><div class="confirm-card"><h2 id="confirmTitle"></h2><p id="confirmMessage"></p><div class="confirm-actions"><button class="btn danger" id="confirmOk" type="button" onclick="resolveConfirm(true)">موافق</button><button class="btn light" id="confirmCancel" type="button" onclick="resolveConfirm(false)">غير موافق</button></div></div></div>
 
-<script src="js/config.js?v=23"></script><script src="js/locations.js?v=23"></script>
+<script src="js/config.js?v=24"></script><script src="js/locations.js?v=24"></script>
 <script>
 "use strict";
 (function(){var el=document.getElementById("apiStatus");var url=(window.SEC_CONTRACT_CONFIG||{}).API_URL;if(!el||!url)return;fetch(url).then(function(r){return r.json()}).then(function(d){el.textContent=d&&d.ok?"الخادم متصل ✓":"الخادم غير متاح";}).catch(function(){el.textContent="تعذر فحص الخادم";});})();
@@ -646,12 +651,144 @@ function resetDemo(){
  localStorage.removeItem("fatenContractorStateV2");location.reload();
 }
 function openModal(title,html){$("modalTitle").textContent=title;$("modalBody").innerHTML=html;$("modal").classList.add("open")}
-function closeModal(){$("modal").classList.remove("open")}
-document.addEventListener("keydown",function(e){if(e.key==="Escape")closeModal()});
+function closeModal(force){
+ if(!force&&$("orderForm")&&orderFormDirty()){
+  confirmDiscardOrder(function(){closeModal(true)});return;
+ }
+ stopOrderDraftTracking();
+ $("modal").classList.remove("open");
+}
+$("modal").addEventListener("click",function(e){if(e.target===this)closeModal()});
+document.addEventListener("keydown",function(e){
+ if(e.key!=="Escape")return;
+ if($("confirmDialog").classList.contains("open"))resolveConfirm(false);
+ else closeModal();
+});
 function field(label,id,value,type,extra){return '<label>'+label+'<input id="'+id+'" type="'+(type||"text")+'" value="'+esc(value==null?"":value)+'" '+(extra||"")+'></label>'}
 function selectField(label,id,opts,value){return '<label>'+label+'<select id="'+id+'">'+opts.map(function(o){return '<option value="'+esc(o)+'" '+(o===value?"selected":"")+'>'+esc(o)+'</option>'}).join("")+'</select></label>'}
-function openOrderForm(existing){
+/* ============ مسودة أمر العمل والتنبيه قبل الإغلاق ============ */
+var ORDER_DRAFT_KEY="fatenContractorOrderDraftV1";
+var orderFormState=null,orderDraftTimer=null,orderDraftPoll=null,pendingDraft=null,confirmCallback=null;
+var ORDER_FIELD_IDS=["fOrderNo","fTitle","fType","fStatus","fProgress","fRegion","fCity","fDistrict","fDistrictCustom","fAddress","fGPS","fLat","fLng","fIssued","fDue","fEngineer","fCrew","fNotes"];
+function readOrderDraft(){try{return JSON.parse(localStorage.getItem(ORDER_DRAFT_KEY)||"null")}catch(e){return null}}
+function clearOrderDraft(){try{localStorage.removeItem(ORDER_DRAFT_KEY)}catch(e){}}
+function collectOrderFields(){
+ var fields={};
+ ORDER_FIELD_IDS.forEach(function(id){var el=$(id);fields[id]=el?el.value:""});
+ fields.__titleManual=$("fTitle")?$("fTitle").dataset.manual||"0":"0";
+ fields.__addressManual=$("fAddress")?$("fAddress").dataset.manual||"0":"0";
+ fields.__addressSource=$("fAddress")?$("fAddress").dataset.source||"":"";
+ fields.__accuracy=$("fGPS")?$("fGPS").dataset.accuracy||"":"";
+ return fields;
+}
+function orderFormDirty(){
+ return !!(orderFormState&&$("orderForm")&&JSON.stringify(collectOrderFields())!==orderFormState.initial);
+}
+function updateDraftStatus(text){
+ var el=$("draftStatus");if(el)el.textContent=text||"";
+}
+function autosaveOrderDraft(){
+ if(!orderFormState||!$("orderForm"))return;
+ if(!orderFormDirty()){updateDraftStatus("لا توجد تغييرات غير محفوظة ✓");return}
+ var draft={oldId:orderFormState.oldId,savedAt:new Date().toISOString(),fields:collectOrderFields()};
+ try{
+  localStorage.setItem(ORDER_DRAFT_KEY,JSON.stringify(draft));
+  updateDraftStatus("مسودة محفوظة تلقائيًا "+new Date(draft.savedAt).toLocaleTimeString("ar-SA",{hour:"2-digit",minute:"2-digit"})+" — لم تُحفظ كأمر عمل بعد");
+ }catch(e){updateDraftStatus("⚠️ تعذر حفظ المسودة تلقائيًا في هذا المتصفح")}
+}
+function scheduleOrderDraft(){
+ clearTimeout(orderDraftTimer);
+ updateDraftStatus("تغييرات غير محفوظة… جارٍ حفظ مسودة");
+ orderDraftTimer=setTimeout(autosaveOrderDraft,350);
+}
+function applyOrderDraft(draft){
+ if(!draft||!draft.fields)return;
+ var f=draft.fields;
+ ["fOrderNo","fTitle","fType","fStatus","fProgress"].forEach(function(id){if($(id)&&f[id]!=null)$(id).value=f[id]});
+ fillLocationSelects("f",f.fRegion||"",f.fCity||"",f.fDistrict||"",false);
+ ORDER_FIELD_IDS.forEach(function(id){if($(id)&&f[id]!=null)$(id).value=f[id]});
+ if($("fTitle"))$("fTitle").dataset.manual=f.__titleManual||"1";
+ if($("fAddress")){$("fAddress").dataset.manual=f.__addressManual||"1";$("fAddress").dataset.source=f.__addressSource||"manual"}
+ if($("fGPS"))$("fGPS").dataset.accuracy=f.__accuracy||"";
+ var no=$("fOrderNo");if(no&&$("orderNoHint"))$("orderNoHint").textContent=no.value.length+"/9 خانات"+(no.value.length===9?" ✓":"");
+ updateDraftStatus("تمت استعادة المسودة المحفوظة — راجعها ثم اضغط حفظ أمر العمل");
+}
+function startOrderDraftTracking(oldId){
+ orderFormState={oldId:oldId||null,initial:JSON.stringify(collectOrderFields())};
+ var form=$("orderForm");
+ form.addEventListener("input",scheduleOrderDraft);
+ form.addEventListener("change",scheduleOrderDraft);
+ clearInterval(orderDraftPoll);
+ orderDraftPoll=setInterval(function(){if(orderFormDirty())autosaveOrderDraft()},1200);
+ if(pendingDraft){var d=pendingDraft;pendingDraft=null;applyOrderDraft(d);autosaveOrderDraft()}
+ else updateDraftStatus("المسودة تُحفظ تلقائيًا أثناء الكتابة");
+ try{history.pushState({orderForm:true},"",location.href)}catch(e){}
+}
+function stopOrderDraftTracking(){
+ orderFormState=null;clearTimeout(orderDraftTimer);clearInterval(orderDraftPoll);
+}
+function showConfirmDialog(title,message,okLabel,cancelLabel,callback){
+ $("confirmTitle").textContent=title;
+ $("confirmMessage").textContent=message;
+ $("confirmOk").textContent=okLabel;
+ $("confirmCancel").textContent=cancelLabel;
+ confirmCallback=callback;
+ $("confirmDialog").classList.add("open");
+ $("confirmCancel").focus();
+}
+function resolveConfirm(ok){
+ $("confirmDialog").classList.remove("open");
+ var cb=confirmCallback;confirmCallback=null;
+ if(cb)cb(!!ok);
+}
+function confirmDiscardOrder(action){
+ if(!orderFormDirty()){action();return}
+ autosaveOrderDraft();
+ showConfirmDialog(
+  "لم يكتمل أمر العمل",
+  "لم يكتمل أمر العمل، وستفقد البيانات غير المحفوظة إذا أغلقت الآن. هل أنت موافق على الإغلاق وحذف المسودة؟",
+  "موافق","غير موافق",
+  function(ok){if(ok){clearOrderDraft();action()}}
+ );
+}
+window.addEventListener("beforeunload",function(e){
+ if(orderFormDirty()){
+  autosaveOrderDraft();
+  e.preventDefault();
+  e.returnValue="لم يكتمل أمر العمل، وستفقد البيانات غير المحفوظة.";
+  return e.returnValue;
+ }
+});
+window.addEventListener("popstate",function(){
+ if(!$("modal").classList.contains("open")||!$("orderForm"))return;
+ if(orderFormDirty()){
+  confirmDiscardOrder(function(){closeModal(true)});
+  /* نبقي المستخدم في النموذج حتى يختار؛ إن وافق يُغلق، وإن رفض يبقى مكانه */
+  try{history.pushState({orderForm:true},"",location.href)}catch(e){}
+ }else closeModal(true);
+});
+function openOrderForm(existing,skipDraftCheck){
  if(!can("edit")){toast("🔒 إنشاء/تعديل أمر العمل غير متاح لدورك");return}
+ if(!skipDraftCheck){
+  var draft=readOrderDraft();
+  if(draft&&draft.fields){
+   var when=draft.savedAt?new Date(draft.savedAt).toLocaleString("ar-SA"):"";
+   showConfirmDialog("يوجد مسودة غير مكتملة",
+    "وجدنا مسودة أمر عمل محفوظة تلقائيًا"+(when?" بتاريخ "+when:"")+". هل تريد استعادتها والمتابعة من حيث توقفت؟",
+    "استعادة المسودة","حذف المسودة",
+    function(ok){
+     if(ok){
+      pendingDraft=draft;
+      var target=draft.oldId?orders.find(function(x){return x.id===draft.oldId}):null;
+      openOrderForm(target||null,true);
+     }else{
+      clearOrderDraft();
+      openOrderForm(existing,true);
+     }
+    });
+   return;
+  }
+ }
  var o=existing||{id:"",title:"",type:"excavation",region:"الرياض",city:"الرياض",district:"",address:"",lat:"",lng:"",status:"جديد",issuedDate:new Date().toISOString().slice(0,10),due:"",engineer:"",crew:"",progress:0,notes:""};
  var typeOpts=Object.keys(TYPES).map(function(k){return '<option value="'+k+'" '+(k===o.type?"selected":"")+'>'+TYPES[k].icon+" "+TYPES[k].name+'</option>'}).join("");
  openModal(existing?"تعديل أمر العمل "+o.id:"أمر عمل جديد",
@@ -672,7 +809,7 @@ function openOrderForm(existing){
  field("تاريخ الإصدار","fIssued",o.issuedDate,"date")+field("الموعد المستهدف","fDue",o.due,"date")+
  field("المهندس المشرف","fEngineer",o.engineer)+field("فرقة التنفيذ","fCrew",o.crew)+
  '<label class="full">ملاحظات<textarea id="fNotes" rows="3" maxlength="600">'+esc(o.notes||"")+'</textarea></label>'+
- '<div class="full loc-actions"><button class="btn" type="submit">حفظ أمر العمل</button><button class="btn light" type="button" onclick="closeModal()">إلغاء</button>'+(existing?'<button class="btn danger" type="button" onclick="deleteOrder(\''+o.id+'\')">حذف</button>':'')+'</div></form>');
+ '<div class="full hintline" id="draftStatus" aria-live="polite"></div><div class="full loc-actions"><button class="btn" type="submit">حفظ أمر العمل</button><button class="btn light" type="button" onclick="closeModal()">إلغاء</button>'+(existing?'<button class="btn danger" type="button" onclick="deleteOrder(\''+o.id+'\')">حذف</button>':'')+'</div></form>');
  fillLocationSelects("f",o.region,o.city,o.district,false);bindLocationSelects("f",false);
  $("fTitle").dataset.manual=existing&&o.title?"1":"0";
  $("fAddress").dataset.manual=existing&&o.address&&o.address!==composeAddress(o.region,o.city,o.district)?"1":"0";
@@ -687,6 +824,7 @@ function openOrderForm(existing){
  $("fGPS").addEventListener("change",function(){var g=parseGPS(this.value);if(g){$("fLat").value=g.lat.toFixed(6);$("fLng").value=g.lng.toFixed(6);$("locHint").textContent="تم قراءة الإحداثيات ✓";reverseGeocode(g.lat,g.lng,false)}else if(this.value)$("locHint").textContent="تعذر قراءة الإحداثيات؛ الصق lat,lng أو رابط Google Maps كاملًا."});
  ["fLat","fLng"].forEach(function(id){$(id).addEventListener("change",function(){var la=parseFloat($("fLat").value),lo=parseFloat($("fLng").value);if(!isNaN(la)&&!isNaN(lo)){$("fGPS").value=la.toFixed(6)+", "+lo.toFixed(6);reverseGeocode(la,lo,false)}})});
  $("orderForm").addEventListener("submit",function(e){e.preventDefault();saveOrderForm(existing?existing.id:null)});
+ startOrderDraftTracking(existing?existing.id:null);
 }
 function useMyLocation(){
  if(!navigator.geolocation){$("locHint").textContent="هذا المتصفح لا يدعم تحديد الموقع.";return}
@@ -722,12 +860,12 @@ function saveOrderForm(oldId){
  o.loc=lat==null?"":lat.toFixed(6)+", "+lng.toFixed(6);
  if(old&&oldId!==id){MATERIALS.forEach(function(m){if(m.orderId===oldId)m.orderId=id});claims.forEach(function(c){if(c.wo===oldId)c.wo=id})}
  if(!old)orders.unshift(o);
- currentWO=o;closeModal();persist();renderAll();go("detail");toast("حُفظ أمر العمل "+id+" ✓");
+ currentWO=o;clearOrderDraft();closeModal(true);persist();renderAll();go("detail");toast("حُفظ أمر العمل "+id+" ✓");
 }
 function deleteOrder(id){
  if(!can("edit")||!confirm("حذف أمر العمل "+id+" ومواده ومطالباته من العرض؟"))return;
  orders=orders.filter(function(o){return o.id!==id});MATERIALS=MATERIALS.filter(function(m){return m.orderId!==id});claims=claims.filter(function(c){return c.wo!==id});
- currentWO=orders[0]||null;currentClaim=claims[0]||null;closeModal();persist();renderAll();go("orders");toast("حُذف أمر العمل");
+ currentWO=orders[0]||null;currentClaim=claims[0]||null;clearOrderDraft();closeModal(true);persist();renderAll();go("orders");toast("حُذف أمر العمل");
 }
 function openCustomLocation(){
  if(!can("edit")){toast("🔒 إضافة مدينة / حي غير متاحة لدورك");return}
@@ -835,6 +973,9 @@ function toast(msg){var t=$("toast");t.textContent=msg;t.classList.add("show");s
 var NAV=[["dash","🏠 لوحة المعلومات"],["orders","📋 أوامر العمل"],["detail","🧾 المقايسة"],["catalog","📚 كتالوج البنود"],["materials","📦 المواد"],["claims","💰 المطالبات"],["reports","📊 التقارير"],["roles","🔐 الصلاحيات"],["users","👥 المستخدمون"],["arch","🏗️ المعمارية"],["brochure","🎨 الملف التعريفي"],["questions","❓ المطلوب للانطلاق"]];
 $("mainNav").innerHTML=NAV.map(function(n){return '<button data-go="'+n[0]+'" onclick="go(\''+n[0]+'\')">'+n[1]+"</button>"}).join("");
 function go(id){
+ if($("modal").classList.contains("open")&&$("orderForm")&&orderFormDirty()){
+  confirmDiscardOrder(function(){closeModal(true);go(id)});return;
+ }
  document.querySelectorAll(".panel").forEach(function(p){p.classList.toggle("active",p.id==="panel-"+id)});
  document.querySelectorAll("#mainNav button").forEach(function(b){b.classList.toggle("active",b.dataset.go===id)});
  window.scrollTo({top:0,behavior:"smooth"});
